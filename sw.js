@@ -1,9 +1,10 @@
-const CACHE_NAME = "road-to-pdc-v0.1.0";
+const CACHE_NAME = "road-to-pdc-v0.2.0";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
+  "./calibration.js",
   "./manifest.webmanifest",
   "./icons/icon-192.png",
   "./icons/icon-512.png"

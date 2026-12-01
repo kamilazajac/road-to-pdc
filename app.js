@@ -1,3 +1,5 @@
+import { initCalibration } from "./calibration.js";
+
 const cameraPreview = document.querySelector("#cameraPreview");
 const cameraFrame = document.querySelector("#cameraFrame");
 const cameraStatus = document.querySelector("#cameraStatus");
@@ -6,6 +8,7 @@ const cameraError = document.querySelector("#cameraError");
 const startCameraButton = document.querySelector("#startCamera");
 const stopCameraButton = document.querySelector("#stopCamera");
 const installAppButton = document.querySelector("#installApp");
+const calibration = initCalibration(cameraPreview, cameraFrame);
 
 let cameraStream = null;
 let deferredInstallPrompt = null;
@@ -61,6 +64,7 @@ function stopCamera() {
   }
 
   cameraPreview.srcObject = null;
+  calibration.setStream(null);
   setCameraControls(false);
   setCameraStatus("idle", "Gotowa");
 }
@@ -81,6 +85,7 @@ async function startCamera() {
     cameraPreview.srcObject = cameraStream;
     await cameraPreview.play();
     setCameraControls(true);
+    calibration.setStream(cameraStream);
     setCameraStatus("active", "Aktywna");
   } catch (error) {
     stopCamera();

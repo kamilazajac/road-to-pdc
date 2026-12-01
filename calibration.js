@@ -1,0 +1,257 @@
+// The selected wire intersections are five sectors apart.
+const reference = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+const labels = ["20/1", "6/10", "3/19", "11/14"];
+const storageKey = "road-to-pdc.calibration.v1";
+
+function homography(from, to) {
+  const rows = from.flatMap(([x, y], i) => {
+    const [u, v] = to[i];
+    return [
+      [x, y, 1, 0, 0, 0, -u * x, -u * y, u],
+      [0, 0, 0, x, y, 1, -v * x, -v * y, v]
+    ];
+  });
+  for (let col = 0; col < 8; col++) {
+    let pivot = col;
+    for (let row = col + 1; row < 8; row++) {
+      if (Math.abs(rows[row][col]) > Math.abs(rows[pivot][col])) pivot = row;
+    }
+    if (Math.abs(rows[pivot][col]) < 1e-9) return null;
+    [rows[col], rows[pivot]] = [rows[pivot], rows[col]];
+    const scale = rows[col][col];
+    rows[col] = rows[col].map(value => value / scale);
+    for (let row = 0; row < 8; row++) {
+      if (row === col) continue;
+      const factor = rows[row][col];
+      rows[row] = rows[row].map((value, i) => value - factor * rows[col][i]);
+    }
+  }
+  return rows.map(row => row[8]);
+}
+
+function project([a, b, c, d, e, f, g, h], [x, y]) {
+  const denominator = g * x + h * y + 1;
+  return [(a * x + b * y + c) / denominator, (d * x + e * y + f) / denominator];
+}
+
+export function fitBoard(points) {
+  if (points.length !== 4 || !points.every(point =>
+    Array.isArray(point) && point.length === 2 &&
+    point.every(value => Number.isFinite(value) && value >= 0 && value <= 1)
+  )) return null;
+
+  const clockwise = points.every(([x, y], index) => {
+    const [u, v] = points[(index + 1) % 4];
+    const [s, t] = points[(index + 2) % 4];
+    return (u - x) * (t - v) - (v - y) * (s - u) > 0.001;
+  });
+  if (!clockwise) return null;
+
+  const forward = homography(reference, points);
+  const inverse = homography(points, reference);
+  if (!forward || !inverse || Math.hypot(forward[6], forward[7]) >= 0.98) return null;
+  return {
+    imagePoint: point => project(forward, point),
+    bullOffset: point => {
+      const distance = Math.hypot(...project(inverse, point));
+      return Number.isFinite(distance) ? distance : Infinity;
+    }
+  };
+}
+
+export function coverBounds(width, height, videoWidth, videoHeight) {
+  const scale = Math.max(width / videoWidth, height / videoHeight);
+  const fullWidth = videoWidth * scale;
+  const fullHeight = videoHeight * scale;
+  return {
+    toVideo: ([x, y]) => [(x + (fullWidth - width) / 2) / fullWidth, (y + (fullHeight - height) / 2) / fullHeight],
+    toView: ([x, y]) => [x * fullWidth - (fullWidth - width) / 2, y * fullHeight - (fullHeight - height) / 2]
+  };
+}
+
+export function initCalibration(video, frame) {
+  const canvas = document.querySelector("#calibrationOverlay");
+  const panel = document.querySelector("#calibrationPanel");
+  const status = document.querySelector("#calibrationStatus");
+  const begin = document.querySelector("#beginCalibration");
+  const undo = document.querySelector("#undoCalibration");
+  const cancel = document.querySelector("#cancelCalibration");
+  const save = document.querySelector("#saveCalibration");
+  const context = canvas.getContext("2d");
+  let camera = null;
+  let saved = null;
+  let draft = null;
+  let notice = "";
+
+  function draw() {
+    if (!camera || !video.videoWidth || !context) return;
+    const { width, height } = canvas.getBoundingClientRect();
+    if (!width || !height) return;
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    const { toView } = coverBounds(width, height, video.videoWidth, video.videoHeight);
+    const current = draft ?? saved;
+    if (!current) return;
+    const { points, bull, fit } = current;
+
+    function path(coordinates, closed = false) {
+      context.beginPath();
+      coordinates.forEach((point, index) => {
+        const [x, y] = toView(point);
+        if (index === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      });
+      if (closed) context.closePath();
+      context.lineWidth = 3;
+      context.strokeStyle = "#07110c";
+      context.stroke();
+      context.lineWidth = 1.25;
+      context.strokeStyle = "#73ff9f";
+      context.stroke();
+    }
+
+    if (fit) {
+      const center = fit.imagePoint([0, 0]);
+      const ring = Array.from({ length: 120 }, (_, i) => {
+        const angle = i * Math.PI / 60 - Math.PI / 2;
+        return fit.imagePoint([Math.cos(angle), Math.sin(angle)]);
+      });
+      path(ring, true);
+      for (let i = 0; i < 20; i++) path([center, ring[i * 6]]);
+    }
+
+    function mark(point, text, color) {
+      const [x, y] = toView(point);
+      context.beginPath();
+      context.arc(x, y, 8, 0, 2 * Math.PI);
+      context.fillStyle = "#07110c";
+      context.fill();
+      context.strokeStyle = color;
+      context.lineWidth = 2;
+      context.stroke();
+      context.fillStyle = "#fff";
+      context.font = "bold 10px system-ui";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(text, x, y);
+    }
+    points.forEach((point, i) => mark(point, i + 1, "#73ff9f"));
+    if (bull) mark(bull, "B", "#ffe29a");
+  }
+
+  function render() {
+    panel.hidden = !camera;
+    frame.classList.toggle("is-calibrating", Boolean(draft && !draft.bull));
+    begin.hidden = Boolean(draft);
+    begin.textContent = saved ? "Kalibruj ponownie" : "Kalibruj tarczę";
+    undo.hidden = cancel.hidden = !draft;
+    undo.disabled = !draft?.points.length;
+    save.hidden = !draft?.bull;
+    if (!camera) return;
+
+    const current = draft ?? saved;
+    if (notice) status.textContent = notice;
+    else if (current?.bull) {
+      const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
+      const offset = percent.format(current.fit.bullOffset(current.bull));
+      status.textContent = `Odchylenie bulla: ${offset} promienia tarczy do double. Sprawdź zgodność linii z drutami.`;
+    } else if (draft?.fit) status.textContent = "Punkt 5 z 5. Dotknij środka czerwonego bulla.";
+    else if (draft) {
+      const next = draft.points.length;
+      status.textContent = `Punkt ${next + 1} z 5. Dotknij przecięcia drutu ${labels[next]} z zewnętrzną krawędzią double.`;
+    } else status.textContent = "Ustaw całą tarczę w kadrze. Kalibruj ponownie po przesunięciu statywu.";
+    draw();
+  }
+
+  begin.addEventListener("click", () => {
+    draft = { points: [], bull: null, fit: null };
+    notice = "";
+    render();
+  });
+  undo.addEventListener("click", () => {
+    if (draft.bull) draft.bull = null;
+    else {
+      draft.points.pop();
+      draft.fit = null;
+    }
+    notice = "";
+    render();
+  });
+  cancel.addEventListener("click", () => {
+    draft = null;
+    notice = "";
+    render();
+  });
+  canvas.addEventListener("click", event => {
+    if (!draft || draft.bull || !video.videoWidth) return;
+    const rect = canvas.getBoundingClientRect();
+    const mapping = coverBounds(rect.width, rect.height, video.videoWidth, video.videoHeight);
+    const point = mapping.toVideo([event.clientX - rect.left, event.clientY - rect.top]);
+    if (draft.fit) {
+      if (draft.fit.bullOffset(point) > 1) {
+        notice = "Punkt kontrolny musi znajdować się wewnątrz obrysu tarczy. Dotknij środka czerwonego bulla.";
+        render();
+        return;
+      }
+      draft.bull = point;
+    } else {
+      draft.points.push(point);
+      if (draft.points.length === 4) {
+        draft.fit = fitBoard(draft.points);
+        if (!draft.fit) {
+          draft.points.pop();
+          notice = "Punkty nie tworzą poprawnego obrysu. Wybierz ponownie punkt 11/14 lub cofnij wcześniejszy punkt.";
+          render();
+          return;
+        }
+      }
+    }
+    notice = "";
+    render();
+  });
+  save.addEventListener("click", () => {
+    if (!draft?.bull) return;
+    saved = draft;
+    draft = null;
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ camera, points: saved.points, bull: saved.bull }));
+    } catch {
+      notice = "Przeglądarka zablokowała zapis. Kalibracja będzie dostępna do zatrzymania kamery.";
+    }
+    render();
+  });
+  new ResizeObserver(draw).observe(frame);
+
+  function setStream(stream) {
+    const device = stream?.getVideoTracks()[0]?.getSettings().deviceId ?? "";
+    const aspect = video.videoWidth / video.videoHeight;
+    camera = stream && Number.isFinite(aspect) ? { device, aspect } : null;
+    saved = draft = null;
+    notice = "";
+    if (camera) {
+      try {
+        const record = JSON.parse(localStorage.getItem(storageKey));
+        if (record?.camera.device === device && Math.abs(record.camera.aspect - aspect) < 0.001) {
+          const fit = fitBoard(record.points);
+          if (fit && Array.isArray(record.bull) && record.bull.length === 2 &&
+              record.bull.every(value => Number.isFinite(value) && value >= 0 && value <= 1) &&
+              fit.bullOffset(record.bull) <= 1) saved = { ...record, fit };
+        }
+      } catch {
+        // An unavailable or stale record should not prevent calibration.
+      }
+    } else {
+      canvas.width = canvas.width;
+    }
+    render();
+  }
+
+  video.addEventListener("resize", () => {
+    if (camera && Math.abs(camera.aspect - video.videoWidth / video.videoHeight) >= 0.001) {
+      setStream(video.srcObject);
+    }
+  });
+  return { setStream };
+}
