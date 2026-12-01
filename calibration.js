@@ -6,6 +6,8 @@ const storageKey = "road-to-pdc.calibration.v1";
 const doubleOuterMm = 170;
 const tripleOuterMm = 107.4;
 const bladeRingWidthMm = 10;
+const sectorsClockwiseFrom20By1 = [1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5, 20];
+const sectorAngle = Math.PI / 10;
 const ringRadii = [
   doubleOuterMm,
   doubleOuterMm - bladeRingWidthMm,
@@ -48,6 +50,22 @@ function project([a, b, c, d, e, f, g, h], [x, y]) {
   return [(a * x + b * y + c) / denominator, (d * x + e * y + f) / denominator];
 }
 
+export function scoreBoardPoint([x, y]) {
+  const radius = Math.hypot(x, y) * doubleOuterMm;
+  if (!Number.isFinite(radius) || radius > doubleOuterMm) return { label: "Poza tarczą", points: 0 };
+  if (radius <= 6.35) return { label: "Bull", points: 50 };
+  if (radius <= 15.9) return { label: "25", points: 25 };
+
+  // The upper model axis is the boundary between 20 and 1.
+  const angle = (Math.atan2(y, x) + Math.PI / 2 + 2 * Math.PI) % (2 * Math.PI);
+  const sector = sectorsClockwiseFrom20By1[Math.floor(angle / sectorAngle)];
+  if (radius >= doubleOuterMm - bladeRingWidthMm) return { label: `D${sector}`, points: 2 * sector };
+  if (radius >= tripleOuterMm - bladeRingWidthMm && radius <= tripleOuterMm) {
+    return { label: `T${sector}`, points: 3 * sector };
+  }
+  return { label: `S${sector}`, points: sector };
+}
+
 export function fitBoard(points) {
   if (points.length !== 4 || !points.every(point =>
     Array.isArray(point) && point.length === 2 &&
@@ -66,6 +84,7 @@ export function fitBoard(points) {
   if (!forward || !inverse || Math.hypot(forward[6], forward[7]) >= 0.98) return null;
   return {
     imagePoint: point => project(forward, point),
+    scorePoint: point => scoreBoardPoint(project(inverse, point)),
     bullOffset: point => {
       const distance = Math.hypot(...project(inverse, point));
       return Number.isFinite(distance) ? distance : Infinity;
@@ -91,6 +110,12 @@ export function initCalibration(video, frame) {
   const undo = document.querySelector("#undoCalibration");
   const cancel = document.querySelector("#cancelCalibration");
   const save = document.querySelector("#saveCalibration");
+  const beginHits = document.querySelector("#beginHits");
+  const hitPanel = document.querySelector("#hitPanel");
+  const hitStatus = document.querySelector("#hitStatus");
+  const undoHit = document.querySelector("#undoHit");
+  const resetHits = document.querySelector("#resetHits");
+  const endHits = document.querySelector("#endHits");
   const pointDialog = document.querySelector("#calibrationPointDialog");
   const pointTitle = document.querySelector("#calibrationPointTitle");
   const loupe = document.querySelector("#calibrationLoupe");
@@ -102,6 +127,7 @@ export function initCalibration(video, frame) {
   let saved = null;
   let draft = null;
   let candidate = null;
+  let hits = null;
   let notice = "";
 
   function drawLoupe() {
@@ -183,15 +209,29 @@ export function initCalibration(video, frame) {
       context.textBaseline = "middle";
       context.fillText(text, x, y);
     }
-    points.forEach((point, i) => mark(point, i + 1, "#73ff9f"));
-    if (bull) mark(bull, "B", "#ffe29a");
+    if (hits) {
+      hits.forEach(({ point }, i) => mark(point, i + 1, "#ffe29a"));
+    } else {
+      points.forEach((point, i) => mark(point, i + 1, "#73ff9f"));
+      if (bull) mark(bull, "B", "#ffe29a");
+    }
   }
 
   function render() {
     panel.hidden = !camera;
-    frame.classList.toggle("is-calibrating", Boolean(draft && !draft.bull));
-    begin.hidden = Boolean(draft);
+    frame.classList.toggle("is-calibrating", Boolean(draft && !draft.bull) || (hits !== null && hits.length < 3));
+    begin.hidden = Boolean(draft || hits);
     begin.textContent = saved ? "Kalibruj ponownie" : "Kalibruj tarczę";
+    beginHits.hidden = !saved || Boolean(draft || hits);
+    status.hidden = Boolean(hits);
+    hitPanel.hidden = !hits;
+    if (hits) {
+      undoHit.disabled = resetHits.disabled = hits.length === 0;
+      const total = hits.reduce((sum, hit) => sum + hit.points, 0);
+      const result = hits.map(hit => `${hit.label} (${hit.points})`).join(", ");
+      const next = hits.length < 3 ? `Wskaż grot ${hits.length + 1} z 3.` : "Trzy groty zaznaczone.";
+      hitStatus.textContent = result ? `${result}. Suma: ${total} pkt. ${next}` : next;
+    }
     undo.hidden = cancel.hidden = !draft;
     undo.disabled = !draft?.points.length;
     save.hidden = !draft?.bull;
@@ -230,8 +270,26 @@ export function initCalibration(video, frame) {
     notice = "";
     render();
   });
+  beginHits.addEventListener("click", () => {
+    if (!saved || draft) return;
+    hits = [];
+    render();
+  });
+  undoHit.addEventListener("click", () => {
+    hits?.pop();
+    render();
+  });
+  resetHits.addEventListener("click", () => {
+    hits = [];
+    render();
+  });
+  endHits.addEventListener("click", () => {
+    hits = null;
+    render();
+  });
   canvas.addEventListener("click", event => {
-    if (!draft || draft.bull || !video.videoWidth || pointDialog.open ||
+    const selecting = hits ? hits.length < 3 : draft && !draft.bull;
+    if (!selecting || !video.videoWidth || pointDialog.open ||
         !snapshotContext || !loupeContext || video.readyState < 2) return;
     const rect = canvas.getBoundingClientRect();
     const mapping = coverBounds(rect.width, rect.height, video.videoWidth, video.videoHeight);
@@ -240,9 +298,9 @@ export function initCalibration(video, frame) {
     snapshot.height = video.videoHeight;
     snapshotContext.drawImage(video, 0, 0);
     candidate = [Math.round(x * snapshot.width), Math.round(y * snapshot.height)];
-    pointTitle.textContent = draft.fit
-      ? "Punkt 5 z 5 · Środek bulla"
-      : `Punkt ${draft.points.length + 1} z 5 · ${labels[draft.points.length]}`;
+    if (hits) pointTitle.textContent = `Grot ${hits.length + 1} z 3`;
+    else if (draft.fit) pointTitle.textContent = "Punkt 5 z 5 · Środek bulla";
+    else pointTitle.textContent = `Punkt ${draft.points.length + 1} z 5 · ${labels[draft.points.length]}`;
     moveCandidate(0, 0);
     pointDialog.showModal();
   });
@@ -264,9 +322,14 @@ export function initCalibration(video, frame) {
   });
   document.querySelector("#discardCalibrationPoint").addEventListener("click", dismissPoint);
   document.querySelector("#confirmCalibrationPoint").addEventListener("click", () => {
-    if (!draft || !candidate) return;
+    if (!candidate || (!draft && !hits)) return;
     const point = [candidate[0] / snapshot.width, candidate[1] / snapshot.height];
     dismissPoint();
+    if (hits) {
+      hits.push({ point, ...saved.fit.scorePoint(point) });
+      render();
+      return;
+    }
     if (draft.fit) {
       if (draft.fit.bullOffset(point) > 1) {
         notice = "Punkt kontrolny musi znajdować się wewnątrz obrysu tarczy. Dotknij środka czerwonego bulla.";
@@ -308,6 +371,7 @@ export function initCalibration(video, frame) {
     const aspect = video.videoWidth / video.videoHeight;
     camera = stream && Number.isFinite(aspect) ? { device, aspect } : null;
     saved = draft = null;
+    hits = null;
     notice = "";
     if (camera) {
       try {
