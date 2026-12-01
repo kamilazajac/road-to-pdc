@@ -24,7 +24,7 @@
           </span>
           <span>
             <strong>ROAD TO PDC</strong>
-            <small>Wersja 0.2.1</small>
+            <small>Wersja 0.2.2</small>
           </span>
         </a>
 
@@ -96,6 +96,24 @@
         Dostęp do kamery wymaga bezpiecznego połączenia HTTPS i zgody użytkownika.
       </p>
     </main>
+
+    <dialog class="point-dialog" id="calibrationPointDialog" aria-labelledby="calibrationPointTitle">
+      <h2 id="calibrationPointTitle"></h2>
+      <p>Dotknij miejsca w powiększeniu lub użyj strzałek. Ustaw krzyżyk dokładnie na punkcie.</p>
+      <div class="point-dialog__zoom">
+        <canvas id="calibrationLoupe" width="360" height="360" aria-label="Powiększenie wybranego fragmentu tarczy"></canvas>
+      </div>
+      <div class="point-dialog__arrows" role="group" aria-label="Przesuń krzyżyk o piksel obrazu">
+        <button class="button button--secondary" type="button" data-nudge="-1,0" aria-label="W lewo">←</button>
+        <button class="button button--secondary" type="button" data-nudge="0,-1" aria-label="W górę">↑</button>
+        <button class="button button--secondary" type="button" data-nudge="0,1" aria-label="W dół">↓</button>
+        <button class="button button--secondary" type="button" data-nudge="1,0" aria-label="W prawo">→</button>
+      </div>
+      <div class="point-dialog__actions">
+        <button class="button button--secondary" type="button" id="discardCalibrationPoint">Wróć</button>
+        <button class="button button--primary" type="button" id="confirmCalibrationPoint">Zatwierdź punkt</button>
+      </div>
+    </dialog>
 
     <noscript>Do obsługi kamery aplikacja wymaga włączonego JavaScript.</noscript>
     <script src="./app.js" type="module"></script>

@@ -91,11 +91,44 @@ export function initCalibration(video, frame) {
   const undo = document.querySelector("#undoCalibration");
   const cancel = document.querySelector("#cancelCalibration");
   const save = document.querySelector("#saveCalibration");
+  const pointDialog = document.querySelector("#calibrationPointDialog");
+  const pointTitle = document.querySelector("#calibrationPointTitle");
+  const loupe = document.querySelector("#calibrationLoupe");
+  const loupeContext = loupe.getContext("2d");
+  const snapshot = document.createElement("canvas");
+  const snapshotContext = snapshot.getContext("2d");
   const context = canvas.getContext("2d");
   let camera = null;
   let saved = null;
   let draft = null;
+  let candidate = null;
   let notice = "";
+
+  function drawLoupe() {
+    const side = Math.max(snapshot.width, snapshot.height) / 18;
+    const scale = loupe.width / side;
+    const [x, y] = candidate;
+    loupeContext.clearRect(0, 0, loupe.width, loupe.height);
+    loupeContext.drawImage(snapshot,
+      loupe.width / 2 - x * scale, loupe.height / 2 - y * scale,
+      snapshot.width * scale, snapshot.height * scale);
+  }
+
+  function moveCandidate(dx, dy) {
+    if (!candidate) return;
+    candidate = [
+      Math.max(0, Math.min(snapshot.width - 1, candidate[0] + dx)),
+      Math.max(0, Math.min(snapshot.height - 1, candidate[1] + dy))
+    ];
+    drawLoupe();
+  }
+
+  function dismissPoint() {
+    if (pointDialog.open) pointDialog.close();
+    candidate = null;
+    snapshot.width = snapshot.height = 0;
+    loupeContext?.clearRect(0, 0, loupe.width, loupe.height);
+  }
 
   function draw() {
     if (!camera || !video.videoWidth || !context) return;
@@ -170,10 +203,10 @@ export function initCalibration(video, frame) {
       const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
       const offset = percent.format(current.fit.bullOffset(current.bull));
       status.textContent = `Odchylenie bulla: ${offset} promienia tarczy do double. Porównaj linie sektorów oraz obie krawędzie double i triple z drutami.`;
-    } else if (draft?.fit) status.textContent = "Punkt 5 z 5. Dotknij środka czerwonego bulla.";
+    } else if (draft?.fit) status.textContent = "Punkt 5 z 5. Dotknij w pobliżu środka czerwonego bulla.";
     else if (draft) {
       const next = draft.points.length;
-      status.textContent = `Punkt ${next + 1} z 5. Dotknij przecięcia drutu ${labels[next]} z zewnętrzną krawędzią double.`;
+      status.textContent = `Punkt ${next + 1} z 5. Dotknij w pobliżu przecięcia drutu ${labels[next]} z zewnętrzną krawędzią double.`;
     } else status.textContent = "Ustaw całą tarczę w kadrze. Kalibruj ponownie po przesunięciu statywu.";
     draw();
   }
@@ -198,10 +231,42 @@ export function initCalibration(video, frame) {
     render();
   });
   canvas.addEventListener("click", event => {
-    if (!draft || draft.bull || !video.videoWidth) return;
+    if (!draft || draft.bull || !video.videoWidth || pointDialog.open ||
+        !snapshotContext || !loupeContext || video.readyState < 2) return;
     const rect = canvas.getBoundingClientRect();
     const mapping = coverBounds(rect.width, rect.height, video.videoWidth, video.videoHeight);
-    const point = mapping.toVideo([event.clientX - rect.left, event.clientY - rect.top]);
+    const [x, y] = mapping.toVideo([event.clientX - rect.left, event.clientY - rect.top]);
+    snapshot.width = video.videoWidth;
+    snapshot.height = video.videoHeight;
+    snapshotContext.drawImage(video, 0, 0);
+    candidate = [Math.round(x * snapshot.width), Math.round(y * snapshot.height)];
+    pointTitle.textContent = draft.fit
+      ? "Punkt 5 z 5 · Środek bulla"
+      : `Punkt ${draft.points.length + 1} z 5 · ${labels[draft.points.length]}`;
+    moveCandidate(0, 0);
+    pointDialog.showModal();
+  });
+  loupe.addEventListener("click", event => {
+    const rect = loupe.getBoundingClientRect();
+    const side = Math.max(snapshot.width, snapshot.height) / 18;
+    moveCandidate(
+      Math.round(((event.clientX - rect.left) / rect.width - 0.5) * side),
+      Math.round(((event.clientY - rect.top) / rect.height - 0.5) * side)
+    );
+  });
+  for (const button of pointDialog.querySelectorAll("[data-nudge]")) {
+    const [dx, dy] = button.dataset.nudge.split(",").map(Number);
+    button.addEventListener("click", () => moveCandidate(dx, dy));
+  }
+  pointDialog.addEventListener("cancel", event => {
+    event.preventDefault();
+    dismissPoint();
+  });
+  document.querySelector("#discardCalibrationPoint").addEventListener("click", dismissPoint);
+  document.querySelector("#confirmCalibrationPoint").addEventListener("click", () => {
+    if (!draft || !candidate) return;
+    const point = [candidate[0] / snapshot.width, candidate[1] / snapshot.height];
+    dismissPoint();
     if (draft.fit) {
       if (draft.fit.bullOffset(point) > 1) {
         notice = "Punkt kontrolny musi znajdować się wewnątrz obrysu tarczy. Dotknij środka czerwonego bulla.";
@@ -238,6 +303,7 @@ export function initCalibration(video, frame) {
   new ResizeObserver(draw).observe(frame);
 
   function setStream(stream) {
+    dismissPoint();
     const device = stream?.getVideoTracks()[0]?.getSettings().deviceId ?? "";
     const aspect = video.videoWidth / video.videoHeight;
     camera = stream && Number.isFinite(aspect) ? { device, aspect } : null;

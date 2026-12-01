@@ -329,6 +329,78 @@ a:focus-visible {
   gap: 0.5rem;
 }
 
+.point-dialog {
+  box-sizing: border-box;
+  width: min(22rem, calc(100% - 1rem));
+  max-height: calc(100% - 1rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-large);
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.point-dialog::backdrop {
+  background: rgb(0 0 0 / 70%);
+}
+
+.point-dialog h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.125rem;
+}
+
+.point-dialog p {
+  margin: 0 0 0.75rem;
+  line-height: 1.4;
+  color: var(--color-muted);
+}
+
+.point-dialog__zoom {
+  position: relative;
+  width: min(100%, 12rem);
+  margin: 0 auto 0.75rem;
+}
+
+.point-dialog__zoom canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #000;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.point-dialog__zoom::after {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(#fff, #fff) center / 1px 24px no-repeat,
+    linear-gradient(#fff, #fff) center / 24px 1px no-repeat;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 2px #000);
+  pointer-events: none;
+  content: "";
+}
+
+.point-dialog__arrows,
+.point-dialog__actions {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.point-dialog__arrows {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-bottom: 0.75rem;
+}
+
+.point-dialog__arrows .button {
+  padding-inline: 0;
+}
+
+.point-dialog__actions {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
 .camera-error {
   margin: 0.875rem 0 0;
   padding: 0.75rem 0.875rem;
