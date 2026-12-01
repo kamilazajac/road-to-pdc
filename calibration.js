@@ -2,6 +2,20 @@
 const reference = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const labels = ["20/1", "6/10", "3/19", "11/14"];
 const storageKey = "road-to-pdc.calibration.v1";
+// WDF §4.01: nominal radii for a blade-wire board, using 10 mm apex to apex.
+const doubleOuterMm = 170;
+const tripleOuterMm = 107.4;
+const bladeRingWidthMm = 10;
+const ringRadii = [
+  doubleOuterMm,
+  doubleOuterMm - bladeRingWidthMm,
+  tripleOuterMm,
+  tripleOuterMm - bladeRingWidthMm
+].map(radius => radius / doubleOuterMm);
+const unitRing = Array.from({ length: 120 }, (_, i) => {
+  const angle = i * Math.PI / 60 - Math.PI / 2;
+  return [Math.cos(angle), Math.sin(angle)];
+});
 
 function homography(from, to) {
   const rows = from.flatMap(([x, y], i) => {
@@ -114,12 +128,11 @@ export function initCalibration(video, frame) {
 
     if (fit) {
       const center = fit.imagePoint([0, 0]);
-      const ring = Array.from({ length: 120 }, (_, i) => {
-        const angle = i * Math.PI / 60 - Math.PI / 2;
-        return fit.imagePoint([Math.cos(angle), Math.sin(angle)]);
-      });
-      path(ring, true);
-      for (let i = 0; i < 20; i++) path([center, ring[i * 6]]);
+      const rings = ringRadii.map(radius =>
+        unitRing.map(([x, y]) => fit.imagePoint([x * radius, y * radius]))
+      );
+      for (const ring of rings) path(ring, true);
+      for (let i = 0; i < 20; i++) path([center, rings[0][i * 6]]);
     }
 
     function mark(point, text, color) {
@@ -156,7 +169,7 @@ export function initCalibration(video, frame) {
     else if (current?.bull) {
       const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
       const offset = percent.format(current.fit.bullOffset(current.bull));
-      status.textContent = `Odchylenie bulla: ${offset} promienia tarczy do double. Sprawdź zgodność linii z drutami.`;
+      status.textContent = `Odchylenie bulla: ${offset} promienia tarczy do double. Porównaj linie sektorów oraz obie krawędzie double i triple z drutami.`;
     } else if (draft?.fit) status.textContent = "Punkt 5 z 5. Dotknij środka czerwonego bulla.";
     else if (draft) {
       const next = draft.points.length;
