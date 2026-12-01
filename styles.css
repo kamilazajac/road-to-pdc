@@ -1,0 +1,448 @@
+:root {
+  color-scheme: dark;
+  --color-bg: #050906;
+  --color-surface: #0b130e;
+  --color-surface-strong: #101b14;
+  --color-border: #203127;
+  --color-text: #f3f7f4;
+  --color-muted: #9fafA4;
+  --color-accent: #45e178;
+  --color-accent-strong: #22bf58;
+  --color-error: #ff7b7b;
+  --shadow-card: 0 24px 60px rgb(0 0 0 / 35%);
+  --radius-large: 1.5rem;
+  --radius-medium: 1rem;
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-synthesis: none;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+  background: var(--color-bg);
+}
+
+body {
+  min-width: 20rem;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  color: var(--color-text);
+  background:
+    radial-gradient(circle at 50% -10%, rgb(49 122 73 / 20%), transparent 34rem),
+    var(--color-bg);
+}
+
+button,
+a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 0.1875rem solid #baffcd;
+  outline-offset: 0.1875rem;
+}
+
+.app-shell {
+  width: min(100%, 34rem);
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 3.5rem;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+.brand__mark {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border: 0.0625rem solid rgb(69 225 120 / 34%);
+  border-radius: 50%;
+  background: rgb(69 225 120 / 9%);
+}
+
+.brand__mark::before,
+.brand__mark::after,
+.target-icon::before,
+.target-icon::after {
+  position: absolute;
+  content: "";
+}
+
+.brand__mark,
+.target-icon {
+  position: relative;
+}
+
+.brand__mark::before,
+.target-icon::before {
+  width: 62%;
+  height: 0.0625rem;
+  background: var(--color-accent);
+}
+
+.brand__mark::after,
+.target-icon::after {
+  width: 0.0625rem;
+  height: 62%;
+  background: var(--color-accent);
+}
+
+.brand__bull {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 0.125rem solid var(--color-accent);
+  border-radius: 50%;
+}
+
+.brand strong,
+.brand small {
+  display: block;
+}
+
+.brand strong {
+  font-size: 0.875rem;
+  letter-spacing: 0.08em;
+}
+
+.brand small {
+  margin-top: 0.125rem;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+
+.install-button {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.875rem;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-text);
+  background: var(--color-surface-strong);
+  cursor: pointer;
+}
+
+.hero {
+  padding: clamp(2.5rem, 10vw, 4.25rem) 0 1.75rem;
+}
+
+.eyebrow,
+.section-label {
+  margin: 0;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hero h1 {
+  max-width: 10ch;
+  margin: 0.75rem 0 1rem;
+  font-size: clamp(2.25rem, 10vw, 3.75rem);
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+}
+
+.hero__text {
+  max-width: 31rem;
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 1rem;
+  line-height: 1.65;
+}
+
+.camera-card {
+  padding: 1rem;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-large);
+  background: linear-gradient(145deg, rgb(16 27 20 / 98%), rgb(8 15 11 / 98%));
+  box-shadow: var(--shadow-card);
+}
+
+.camera-card__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.25rem 0 1rem;
+}
+
+.camera-card h2 {
+  margin: 0.3rem 0 0;
+  font-size: 1.25rem;
+}
+
+.camera-status {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2rem;
+  padding: 0.375rem 0.625rem;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: 999px;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+
+.camera-status__dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #6b796e;
+}
+
+.camera-status[data-state="loading"] .camera-status__dot {
+  background: #ffd166;
+  box-shadow: 0 0 0 0.25rem rgb(255 209 102 / 12%);
+}
+
+.camera-status[data-state="active"] {
+  color: #baffcd;
+  border-color: rgb(69 225 120 / 35%);
+}
+
+.camera-status[data-state="active"] .camera-status__dot {
+  background: var(--color-accent);
+  box-shadow: 0 0 0 0.25rem rgb(69 225 120 / 12%);
+}
+
+.camera-status[data-state="error"] {
+  color: var(--color-error);
+  border-color: rgb(255 123 123 / 35%);
+}
+
+.camera-status[data-state="error"] .camera-status__dot {
+  background: var(--color-error);
+}
+
+.camera-frame {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  place-items: center;
+  border: 0.0625rem solid #26382c;
+  border-radius: var(--radius-medium);
+  background: #030604;
+}
+
+.camera-frame video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.camera-frame.is-active video {
+  opacity: 1;
+}
+
+.camera-placeholder {
+  display: grid;
+  width: min(15rem, 80%);
+  justify-items: center;
+  gap: 1.25rem;
+  color: var(--color-muted);
+  text-align: center;
+  transition: opacity 180ms ease;
+}
+
+.camera-frame.is-active .camera-placeholder {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.camera-placeholder p {
+  margin: 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+
+.target-icon {
+  display: grid;
+  width: 5rem;
+  height: 5rem;
+  place-items: center;
+  border: 0.0625rem solid rgb(69 225 120 / 55%);
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.75rem rgb(69 225 120 / 5%);
+}
+
+.frame-guide {
+  position: absolute;
+  inset: 10%;
+  border: 0.0625rem dashed rgb(243 247 244 / 24%);
+  border-radius: 50%;
+  opacity: 0;
+  transition: opacity 180ms ease;
+  pointer-events: none;
+}
+
+.camera-frame.is-active .frame-guide {
+  opacity: 1;
+}
+
+.camera-error {
+  margin: 0.875rem 0 0;
+  padding: 0.75rem 0.875rem;
+  border: 0.0625rem solid rgb(255 123 123 / 28%);
+  border-radius: 0.75rem;
+  color: #ffd0d0;
+  background: rgb(255 123 123 / 8%);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.camera-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  padding-top: 1rem;
+}
+
+.button {
+  min-height: 3.25rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.875rem;
+  font-weight: 750;
+  cursor: pointer;
+  transition: transform 120ms ease, background-color 120ms ease, opacity 120ms ease;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(0.0625rem);
+}
+
+.button:disabled {
+  cursor: not-allowed;
+  opacity: 0.42;
+}
+
+.button--primary {
+  color: #041007;
+  background: var(--color-accent);
+}
+
+.button--primary:hover:not(:disabled) {
+  background: #68eb91;
+}
+
+.button--secondary {
+  color: var(--color-text);
+  border: 0.0625rem solid var(--color-border);
+  background: transparent;
+}
+
+.privacy-note {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.875rem;
+  margin-top: 1rem;
+  padding: 1rem;
+  border: 0.0625rem solid var(--color-border);
+  border-radius: var(--radius-medium);
+  background: rgb(11 19 14 / 72%);
+}
+
+.privacy-note__icon {
+  position: relative;
+  display: block;
+  width: 1.75rem;
+  height: 2rem;
+  margin-top: 0.125rem;
+  border: 0.125rem solid var(--color-accent);
+  border-radius: 0.5rem;
+}
+
+.privacy-note__icon::before {
+  position: absolute;
+  top: -0.75rem;
+  left: 50%;
+  width: 1rem;
+  height: 1rem;
+  border: 0.125rem solid var(--color-accent);
+  border-bottom: 0;
+  border-radius: 1rem 1rem 0 0;
+  content: "";
+  transform: translateX(-50%);
+}
+
+.privacy-note h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+}
+
+.privacy-note p,
+.support-note {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+
+.privacy-note p {
+  margin: 0.25rem 0 0;
+}
+
+.support-note {
+  margin: 1rem 0 0;
+  padding-inline: 0.25rem;
+  text-align: center;
+}
+
+noscript {
+  display: block;
+  padding: 1rem;
+  color: var(--color-error);
+  text-align: center;
+}
+
+@media (min-width: 40rem) {
+  .app-shell {
+    padding-inline: 1.5rem;
+  }
+
+  .camera-card {
+    padding: 1.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+

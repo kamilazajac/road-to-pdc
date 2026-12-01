@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#07110c">
+    <meta name="description" content="Road to PDC — mobilna aplikacja treningowa do darta.">
+    <meta name="color-scheme" content="dark">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Road to PDC">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png">
+    <link rel="apple-touch-icon" href="./icons/icon-192.png">
+    <link rel="stylesheet" href="./styles.css">
+    <title>Road to PDC</title>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Road to PDC — ekran startowy">
+          <span class="brand__mark" aria-hidden="true">
+            <span class="brand__bull"></span>
+          </span>
+          <span>
+            <strong>ROAD TO PDC</strong>
+            <small>Wersja 0.1.0</small>
+          </span>
+        </a>
+
+        <button class="install-button" id="installApp" type="button" hidden>
+          Zainstaluj
+        </button>
+      </header>
+
+      <section class="hero" aria-labelledby="pageTitle">
+        <p class="eyebrow">Tryb testowy kamery</p>
+        <h1 id="pageTitle">Przygotuj kamerę do treningu</h1>
+        <p class="hero__text">
+          Ustaw telefon stabilnie tak, aby cała tarcza była widoczna w kadrze.
+          Obraz pozostaje wyłącznie na tym urządzeniu.
+        </p>
+      </section>
+
+      <section class="camera-card" aria-labelledby="cameraTitle">
+        <div class="camera-card__header">
+          <div>
+            <p class="section-label">Podgląd</p>
+            <h2 id="cameraTitle">Kamera tylna</h2>
+          </div>
+          <div class="camera-status" id="cameraStatus" data-state="idle" role="status" aria-live="polite">
+            <span class="camera-status__dot" aria-hidden="true"></span>
+            <span id="cameraStatusText">Gotowa</span>
+          </div>
+        </div>
+
+        <div class="camera-frame" id="cameraFrame">
+          <video id="cameraPreview" playsinline muted aria-label="Podgląd obrazu z tylnej kamery"></video>
+          <div class="camera-placeholder" id="cameraPlaceholder">
+            <span class="target-icon" aria-hidden="true"></span>
+            <p>Podgląd pojawi się po uruchomieniu kamery</p>
+          </div>
+          <div class="frame-guide" aria-hidden="true"></div>
+        </div>
+
+        <p class="camera-error" id="cameraError" role="alert" hidden></p>
+
+        <div class="camera-actions">
+          <button class="button button--primary" id="startCamera" type="button">
+            Uruchom kamerę
+          </button>
+          <button class="button button--secondary" id="stopCamera" type="button" disabled>
+            Zatrzymaj
+          </button>
+        </div>
+      </section>
+
+      <section class="privacy-note" aria-label="Informacja o prywatności">
+        <span class="privacy-note__icon" aria-hidden="true"></span>
+        <div>
+          <h2>Przetwarzanie lokalne</h2>
+          <p>Strumień z kamery nie jest wysyłany ani zapisywany na serwerze.</p>
+        </div>
+      </section>
+
+      <p class="support-note" id="supportNote">
+        Dostęp do kamery wymaga bezpiecznego połączenia HTTPS i zgody użytkownika.
+      </p>
+    </main>
+
+    <noscript>Do obsługi kamery aplikacja wymaga włączonego JavaScript.</noscript>
+    <script src="./app.js" defer></script>
+  </body>
+</html>
+
