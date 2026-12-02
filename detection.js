@@ -120,6 +120,33 @@ function narrowEnd(region, width, height) {
   return tip && [(tip.x + 0.5) / width, (tip.y + 0.5) / height];
 }
 
+function followThinTip(tip, before, after, [red, green, blue]) {
+  const { width, height } = before;
+  const reach = Math.min(12, Math.floor(tip.length * 0.12), Math.ceil(Math.max(width, height) * 0.016));
+  let distanceFound = 0;
+  let supported = 0;
+  let gaps = 0;
+  for (let distance = 1; distance <= reach; distance++) {
+    const x = Math.round(tip.x + tip.ux * distance);
+    const y = Math.round(tip.y + tip.uy * distance);
+    if (x < 2 || x > width - 3 || y < 2 || y > height - 3) break;
+    const i = (y * width + x) * 4;
+    const difference = Math.abs(red[before.data[i]] - after.data[i]) +
+      Math.abs(green[before.data[i + 1]] - after.data[i + 1]) +
+      Math.abs(blue[before.data[i + 2]] - after.data[i + 2]);
+    // A metal tip can be much less distinct than the barrel or broken by a wire.
+    if (difference < 54) {
+      if (++gaps > 1) break;
+      continue;
+    }
+    gaps = 0;
+    supported++;
+    distanceFound = distance;
+  }
+  const extension = supported >= 3 && supported >= distanceFound * 0.7 ? distanceFound : 0;
+  return [(tip.x + tip.ux * extension + 0.5) / width, (tip.y + tip.uy * extension + 0.5) / height];
+}
+
 function detectAfterAlignment(before, after, maps) {
   const aligned = alignSmallShift(before, after, maps);
   if (!aligned) return null;
@@ -241,9 +268,9 @@ export function detectDart(before, after) {
   }
   const [main, other] = findComponents(mask.slice(), width, height);
   if (!main) return { reason: "none" };
-  const simple = !other || other.length < main.length * 0.28
-    ? narrowEnd(main, width, height)
+  const tip = !other || other.length < main.length * 0.28
+    ? tipGeometry(main, width, height)
     : null;
-  const point = simple ?? refineFragments(mask, before, after, maps);
+  const point = tip ? followThinTip(tip, before, after, maps) : refineFragments(mask, before, after, maps);
   return point ? { point } : { reason: "ambiguous" };
 }
