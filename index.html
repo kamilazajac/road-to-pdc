@@ -24,7 +24,7 @@
           </span>
           <span>
             <strong>ROAD TO PDC</strong>
-            <small>Wersja 0.3.0</small>
+            <small>Wersja 0.4.0</small>
           </span>
         </a>
 
@@ -69,6 +69,14 @@
               <button class="button button--secondary" type="button" id="undoHit">Cofnij grot</button>
               <button class="button button--secondary" type="button" id="resetHits">Nowa kolejka</button>
               <button class="button button--secondary" type="button" id="endHits">Zakończ</button>
+            </div>
+          </div>
+          <div class="detection-panel" id="detectionPanel" hidden>
+            <h3>Wykryj jedną lotkę · test</h3>
+            <p id="detectionStatus" role="status"></p>
+            <div class="calibration-actions">
+              <button class="button button--secondary" type="button" id="captureEmptyBoard">Zapamiętaj pustą tarczę</button>
+              <button class="button button--secondary" type="button" id="detectNewDart" disabled>Porównaj po rzucie</button>
             </div>
           </div>
         </div>

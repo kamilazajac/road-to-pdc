@@ -1,3 +1,5 @@
+import { detectDart } from "./detection.js";
+
 // The selected wire intersections are five sectors apart.
 const reference = [[0, -1], [1, 0], [0, 1], [-1, 0]];
 const labels = ["20/1", "6/10", "3/19", "11/14"];
@@ -116,18 +118,26 @@ export function initCalibration(video, frame) {
   const undoHit = document.querySelector("#undoHit");
   const resetHits = document.querySelector("#resetHits");
   const endHits = document.querySelector("#endHits");
+  const detectionPanel = document.querySelector("#detectionPanel");
+  const detectionStatus = document.querySelector("#detectionStatus");
+  const captureEmpty = document.querySelector("#captureEmptyBoard");
+  const compareDart = document.querySelector("#detectNewDart");
   const pointDialog = document.querySelector("#calibrationPointDialog");
   const pointTitle = document.querySelector("#calibrationPointTitle");
   const loupe = document.querySelector("#calibrationLoupe");
   const loupeContext = loupe.getContext("2d");
   const snapshot = document.createElement("canvas");
   const snapshotContext = snapshot.getContext("2d");
+  const sample = document.createElement("canvas");
+  const sampleContext = sample.getContext("2d", { willReadFrequently: true });
   const context = canvas.getContext("2d");
   let camera = null;
   let saved = null;
   let draft = null;
   let candidate = null;
   let hits = null;
+  let baseline = null;
+  let detectionNotice = "";
   let notice = "";
 
   function drawLoupe() {
@@ -154,6 +164,36 @@ export function initCalibration(video, frame) {
     candidate = null;
     snapshot.width = snapshot.height = 0;
     loupeContext?.clearRect(0, 0, loupe.width, loupe.height);
+  }
+
+  function captureSnapshot() {
+    if (!snapshotContext || !video.videoWidth || video.readyState < 2) return false;
+    snapshot.width = video.videoWidth;
+    snapshot.height = video.videoHeight;
+    snapshotContext.drawImage(video, 0, 0);
+    return true;
+  }
+
+  function analyzeSnapshot() {
+    const scale = Math.min(1, 640 / Math.max(snapshot.width, snapshot.height));
+    sample.width = Math.round(snapshot.width * scale);
+    sample.height = Math.round(snapshot.height * scale);
+    sampleContext.drawImage(snapshot, 0, 0, sample.width, sample.height);
+    const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height);
+    sample.width = sample.height = 0;
+    return pixels;
+  }
+
+  function openPoint([x, y], title) {
+    candidate = [Math.round(x * snapshot.width), Math.round(y * snapshot.height)];
+    pointTitle.textContent = title;
+    moveCandidate(0, 0);
+    pointDialog.showModal();
+  }
+
+  function clearDetection() {
+    baseline = null;
+    detectionNotice = "";
   }
 
   function draw() {
@@ -225,6 +265,11 @@ export function initCalibration(video, frame) {
     beginHits.hidden = !saved || Boolean(draft || hits);
     status.hidden = Boolean(hits);
     hitPanel.hidden = !hits;
+    detectionPanel.hidden = !sampleContext || !hits || hits.length > 0;
+    compareDart.disabled = !baseline;
+    detectionStatus.textContent = detectionNotice || (baseline
+      ? "Pusta tarcza zapamiętana. Po rzucie zaczekaj, aż lotka przestanie się ruszać i kadr będzie odsłonięty."
+      : "Zapamiętaj obraz pustej tarczy przed rzutem. Telefon i oświetlenie powinny pozostać bez zmian.");
     if (hits) {
       undoHit.disabled = resetHits.disabled = hits.length === 0;
       const total = hits.reduce((sum, hit) => sum + hit.points, 0);
@@ -281,10 +326,37 @@ export function initCalibration(video, frame) {
   });
   resetHits.addEventListener("click", () => {
     hits = [];
+    clearDetection();
     render();
   });
   endHits.addEventListener("click", () => {
     hits = null;
+    clearDetection();
+    render();
+  });
+  captureEmpty.addEventListener("click", () => {
+    if (!sampleContext || !hits || hits.length || !captureSnapshot()) return;
+    baseline = analyzeSnapshot();
+    detectionNotice = "";
+    dismissPoint();
+    render();
+  });
+  compareDart.addEventListener("click", () => {
+    if (!baseline || !hits || hits.length || pointDialog.open || !captureSnapshot()) return;
+    const { point, reason } = detectDart(baseline, analyzeSnapshot());
+    if (point && saved.fit.scorePoint(point).points > 0) {
+      detectionNotice = "";
+      render();
+      openPoint(point, "Proponowany grot · sprawdź położenie");
+      return;
+    }
+    dismissPoint();
+    if (reason === "frame" || reason === "scene") {
+      detectionNotice = "Obraz lub oświetlenie mocno się zmieniły. Usuń lotkę, sprawdź kalibrację i ponownie zapamiętaj pustą tarczę.";
+      baseline = null;
+    } else {
+      detectionNotice = "Nie udało się wskazać grota. Porównaj ponownie po odsłonięciu kadru albo wskaż go ręcznie.";
+    }
     render();
   });
   canvas.addEventListener("click", event => {
@@ -293,16 +365,13 @@ export function initCalibration(video, frame) {
         !snapshotContext || !loupeContext || video.readyState < 2) return;
     const rect = canvas.getBoundingClientRect();
     const mapping = coverBounds(rect.width, rect.height, video.videoWidth, video.videoHeight);
-    const [x, y] = mapping.toVideo([event.clientX - rect.left, event.clientY - rect.top]);
-    snapshot.width = video.videoWidth;
-    snapshot.height = video.videoHeight;
-    snapshotContext.drawImage(video, 0, 0);
-    candidate = [Math.round(x * snapshot.width), Math.round(y * snapshot.height)];
-    if (hits) pointTitle.textContent = `Grot ${hits.length + 1} z 3`;
-    else if (draft.fit) pointTitle.textContent = "Punkt 5 z 5 · Środek bulla";
-    else pointTitle.textContent = `Punkt ${draft.points.length + 1} z 5 · ${labels[draft.points.length]}`;
-    moveCandidate(0, 0);
-    pointDialog.showModal();
+    const point = mapping.toVideo([event.clientX - rect.left, event.clientY - rect.top]);
+    if (!captureSnapshot()) return;
+    let title;
+    if (hits) title = `Grot ${hits.length + 1} z 3`;
+    else if (draft.fit) title = "Punkt 5 z 5 · Środek bulla";
+    else title = `Punkt ${draft.points.length + 1} z 5 · ${labels[draft.points.length]}`;
+    openPoint(point, title);
   });
   loupe.addEventListener("click", event => {
     const rect = loupe.getBoundingClientRect();
@@ -327,6 +396,7 @@ export function initCalibration(video, frame) {
     dismissPoint();
     if (hits) {
       hits.push({ point, ...saved.fit.scorePoint(point) });
+      clearDetection();
       render();
       return;
     }
@@ -372,6 +442,7 @@ export function initCalibration(video, frame) {
     camera = stream && Number.isFinite(aspect) ? { device, aspect } : null;
     saved = draft = null;
     hits = null;
+    clearDetection();
     notice = "";
     if (camera) {
       try {

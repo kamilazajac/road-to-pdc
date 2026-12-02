@@ -329,6 +329,17 @@ a:focus-visible {
   gap: 0.5rem;
 }
 
+.detection-panel {
+  margin-top: 0.875rem;
+  padding-top: 0.875rem;
+  border-top: 0.0625rem solid var(--color-border);
+}
+
+.detection-panel h3 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
 .point-dialog {
   box-sizing: border-box;
   width: min(22rem, calc(100% - 1rem));
