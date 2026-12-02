@@ -1,5 +1,6 @@
 const levelsPerBand = 32;
 const maxExposureShift = 42;
+const changeThreshold = 84;
 
 function median(values) {
   const sorted = values.sort((a, b) => a - b);
@@ -111,10 +112,58 @@ function narrowEnd(region, width, height) {
   return [(x + 0.5) / width, (y + 0.5) / height];
 }
 
+function refineFragments(mask, before, after, [red, green, blue]) {
+  const { width, height } = before;
+  const core = new Uint8Array(mask.length);
+  const linked = new Uint8Array(mask.length);
+  const radius = Math.max(2, Math.min(4, Math.round(Math.max(width, height) / 160)));
+  const bridge = [];
+  for (let dy = -radius; dy <= radius; dy++) {
+    for (let dx = -radius; dx <= radius; dx++) {
+      if (dx * dx + dy * dy <= radius * radius) bridge.push([dx, dy]);
+    }
+  }
+  for (let y = radius; y < height - radius; y++) {
+    for (let x = radius; x < width - radius; x++) {
+      const i = y * width + x;
+      if (!mask[i]) continue;
+      const current = i * 4;
+      let backgroundMatch = false;
+      for (let dy = -1; dy <= 1 && !backgroundMatch; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const previous = (i + dx + dy * width) * 4;
+          const distance = Math.abs(red[before.data[previous]] - after.data[current]) +
+            Math.abs(green[before.data[previous + 1]] - after.data[current + 1]) +
+            Math.abs(blue[before.data[previous + 2]] - after.data[current + 2]);
+          if (distance < changeThreshold) {
+            backgroundMatch = true;
+            break;
+          }
+        }
+      }
+      if (backgroundMatch) continue;
+      core[i] = 1;
+      for (const [dx, dy] of bridge) linked[i + dx + dy * width] = 1;
+    }
+  }
+  const candidates = [];
+  for (const linkedRegion of findComponents(linked, width, height)) {
+    const region = linkedRegion.filter(index => core[index]);
+    if (region.length < 24) continue;
+    const point = narrowEnd(region, width, height);
+    if (point) candidates.push({ point, area: region.length });
+  }
+  candidates.sort((a, b) => b.area - a.area);
+  const [main, other] = candidates;
+  return main && (!other || other.area < main.area * 0.28) ? main.point : null;
+}
+
 export function detectDart(before, after) {
   const { width, height } = before;
   if (after.width !== width || after.height !== height) return { reason: "frame" };
-  const [red, green, blue] = exposureMaps(before, after);
+  const maps = exposureMaps(before, after);
+  const [red, green, blue] = maps;
   const mask = new Uint8Array(width * height);
   let changed = 0;
   for (let i = 0; i < mask.length; i++) {
@@ -123,14 +172,16 @@ export function detectDart(before, after) {
       Math.abs(red[before.data[offset]] - after.data[offset]) +
       Math.abs(green[before.data[offset + 1]] - after.data[offset + 1]) +
       Math.abs(blue[before.data[offset + 2]] - after.data[offset + 2]);
-    if (difference < 84) continue;
+    if (difference < changeThreshold) continue;
     mask[i] = 1;
     changed++;
   }
   if (changed > mask.length * 0.1) return { reason: "scene", changedFraction: changed / mask.length };
-  const [main, other] = findComponents(mask, width, height);
+  const [main, other] = findComponents(mask.slice(), width, height);
   if (!main) return { reason: "none" };
-  if (other && other.length >= main.length * 0.28) return { reason: "ambiguous" };
-  const point = narrowEnd(main, width, height);
+  const simple = !other || other.length < main.length * 0.28
+    ? narrowEnd(main, width, height)
+    : null;
+  const point = simple ?? refineFragments(mask, before, after, maps);
   return point ? { point } : { reason: "ambiguous" };
 }

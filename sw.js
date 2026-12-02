@@ -1,4 +1,4 @@
-const CACHE_NAME = "road-to-pdc-v0.4.2";
+const CACHE_NAME = "road-to-pdc-v0.4.3";
 const APP_SHELL = [
   "./",
   "./index.html",
