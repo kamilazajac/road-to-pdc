@@ -1,3 +1,52 @@
+const levelsPerBand = 32;
+const maxExposureShift = 42;
+
+function median(values) {
+  const sorted = values.sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+}
+
+function exposureMaps(before, after) {
+  const { width, height, data } = before;
+  const bands = Array.from({ length: 3 }, () =>
+    Array.from({ length: 256 / levelsPerBand }, () => ({ levels: [], shifts: [] }))
+  );
+  // Sample the frame on a staggered grid to avoid consistently sampling wires.
+  for (let y = 0; y < height; y += 4) {
+    for (let x = (y / 4) % 4; x < width; x += 4) {
+      const offset = (y * width + x) * 4;
+      for (let channel = 0; channel < 3; channel++) {
+        const index = offset + channel;
+        const level = data[index];
+        const band = bands[channel][Math.floor(level / levelsPerBand)];
+        band.levels.push(level);
+        band.shifts.push(after.data[index] - level);
+      }
+    }
+  }
+  return bands.map(channelBands => {
+    const anchors = channelBands
+      .filter(({ levels }) => levels.length >= 24)
+      .map(({ levels, shifts }) => ({
+        level: median(levels),
+        shift: Math.max(-maxExposureShift, Math.min(maxExposureShift, median(shifts)))
+      }));
+    return Uint8Array.from({ length: 256 }, (_, level) => {
+      if (!anchors.length) return level;
+      const right = anchors.findIndex(anchor => anchor.level >= level);
+      let shift;
+      if (right < 0) shift = anchors.at(-1).shift;
+      else if (right === 0) shift = anchors[0].shift;
+      else {
+        const a = anchors[right - 1];
+        const b = anchors[right];
+        shift = a.shift + (b.shift - a.shift) * (level - a.level) / (b.level - a.level);
+      }
+      return Math.max(0, Math.min(255, Math.round(level + shift)));
+    });
+  });
+}
+
 function findComponents(mask, width, height) {
   const found = [];
   for (let start = 0; start < mask.length; start++) {
@@ -65,14 +114,15 @@ function narrowEnd(region, width, height) {
 export function detectDart(before, after) {
   const { width, height } = before;
   if (after.width !== width || after.height !== height) return { reason: "frame" };
+  const [red, green, blue] = exposureMaps(before, after);
   const mask = new Uint8Array(width * height);
   let changed = 0;
   for (let i = 0; i < mask.length; i++) {
     const offset = i * 4;
     const difference =
-      Math.abs(before.data[offset] - after.data[offset]) +
-      Math.abs(before.data[offset + 1] - after.data[offset + 1]) +
-      Math.abs(before.data[offset + 2] - after.data[offset + 2]);
+      Math.abs(red[before.data[offset]] - after.data[offset]) +
+      Math.abs(green[before.data[offset + 1]] - after.data[offset + 1]) +
+      Math.abs(blue[before.data[offset + 2]] - after.data[offset + 2]);
     if (difference < 84) continue;
     mask[i] = 1;
     changed++;

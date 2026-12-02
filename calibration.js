@@ -352,7 +352,9 @@ export function initCalibration(video, frame) {
     }
     dismissPoint();
     if (reason === "frame" || reason === "scene") {
-      detectionNotice = "Obraz lub oświetlenie mocno się zmieniły. Usuń lotkę, sprawdź kalibrację i ponownie zapamiętaj pustą tarczę.";
+      detectionNotice = reason === "frame"
+        ? "Zmienił się format obrazu z kamery. Sprawdź kalibrację i zapamiętaj nową pustą tarczę."
+        : "Za duża część kadru zmieniła się między klatkami. Sprawdź ustawienie telefonu i oświetlenie, a potem zapamiętaj pustą tarczę ponownie.";
       baseline = null;
     } else {
       detectionNotice = "Nie udało się wskazać grota. Porównaj ponownie po odsłonięciu kadru albo wskaż go ręcznie.";
