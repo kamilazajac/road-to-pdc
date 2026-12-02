@@ -136,9 +136,10 @@ export function initCalibration(video, frame) {
   let saved = null;
   let draft = null;
   let candidate = null;
+  let automaticCandidate = false;
   let hits = null;
   let baseline = null;
-  let failedComparison = null;
+  let comparison = null;
   let captureTimer = null;
   let captureMessage = "";
   let detectionNotice = "";
@@ -166,6 +167,7 @@ export function initCalibration(video, frame) {
   function dismissPoint() {
     if (pointDialog.open) pointDialog.close();
     candidate = null;
+    automaticCandidate = false;
     snapshot.width = snapshot.height = 0;
     loupeContext?.clearRect(0, 0, loupe.width, loupe.height);
   }
@@ -188,19 +190,20 @@ export function initCalibration(video, frame) {
     return pixels;
   }
 
-  function openPoint([x, y], title) {
+  function openPoint([x, y], title, automatic = false) {
     candidate = [Math.round(x * snapshot.width), Math.round(y * snapshot.height)];
+    automaticCandidate = automatic;
     pointTitle.textContent = title;
     moveCandidate(0, 0);
     pointDialog.showModal();
   }
 
-  function clearDetection() {
+  function clearDetection({ keepComparison = false } = {}) {
     window.clearTimeout(captureTimer);
     captureTimer = null;
     captureMessage = "";
     baseline = null;
-    failedComparison = null;
+    if (!keepComparison) comparison = null;
     detectionNotice = "";
   }
 
@@ -293,7 +296,7 @@ export function initCalibration(video, frame) {
     detectionPanel.hidden = !sampleContext || !hits || hits.length > 0;
     captureEmpty.disabled = waitingForCamera;
     compareDart.disabled = waitingForCamera || !baseline;
-    downloadDiagnostic.hidden = !failedComparison;
+    downloadDiagnostic.hidden = !comparison;
     detectionStatus.textContent = captureMessage || detectionNotice || (baseline
       ? "Pusta tarcza zapamiętana. Po rzucie zaczekaj, aż lotka przestanie się ruszać i kadr będzie odsłonięty."
       : "Zapamiętaj obraz pustej tarczy przed rzutem. Telefon i oświetlenie powinny pozostać bez zmian.");
@@ -377,15 +380,15 @@ export function initCalibration(video, frame) {
   function compareFrames() {
     const after = analyzeSnapshot();
     const { point, reason, changedFraction } = detectDart(baseline, after);
+    comparison = { before: baseline, after };
     if (point && saved.fit.scorePoint(point).points > 0) {
-      failedComparison = null;
+      comparison.proposal = point;
       detectionNotice = "";
       render();
-      openPoint(point, "Proponowany grot · sprawdź położenie");
+      openPoint(point, "Proponowany grot · sprawdź położenie", true);
       return;
     }
     dismissPoint();
-    failedComparison = { before: baseline, after };
     if (reason === "frame" || reason === "scene") {
       const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
       detectionNotice = reason === "frame"
@@ -398,8 +401,8 @@ export function initCalibration(video, frame) {
     render();
   }
   downloadDiagnostic.addEventListener("click", () => {
-    if (!failedComparison) return;
-    const { before, after } = failedComparison;
+    if (!comparison) return;
+    const { before, after, proposal, confirmed } = comparison;
     const exportCanvas = document.createElement("canvas");
     const gap = 4;
     exportCanvas.width = before.width + gap + after.width;
@@ -411,7 +414,10 @@ export function initCalibration(video, frame) {
     exportContext.putImageData(before, 0, 0);
     exportContext.putImageData(after, before.width + gap, 0);
     const link = document.createElement("a");
-    link.download = "road-to-pdc-przed-i-po.png";
+    const pixels = ([x, y]) => `${Math.floor(x * after.width)}-${Math.floor(y * after.height)}`;
+    const proposedFilename = proposal ? `-propozycja-${pixels(proposal)}` : "";
+    const confirmedFilename = confirmed ? `-grot-${pixels(confirmed)}` : "";
+    link.download = `road-to-pdc-przed-i-po${proposedFilename}${confirmedFilename}.png`;
     link.href = exportCanvas.toDataURL("image/png");
     document.body.append(link);
     link.click();
@@ -451,10 +457,11 @@ export function initCalibration(video, frame) {
   document.querySelector("#confirmCalibrationPoint").addEventListener("click", () => {
     if (!candidate || (!draft && !hits)) return;
     const point = [candidate[0] / snapshot.width, candidate[1] / snapshot.height];
+    if (automaticCandidate && comparison?.proposal) comparison.confirmed = point;
     dismissPoint();
     if (hits) {
       hits.push({ point, ...saved.fit.scorePoint(point) });
-      clearDetection();
+      clearDetection({ keepComparison: true });
       render();
       return;
     }

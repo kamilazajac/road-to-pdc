@@ -340,6 +340,10 @@ a:focus-visible {
   font-size: 1rem;
 }
 
+#downloadDartDiagnostic {
+  margin-top: 0.5rem;
+}
+
 .point-dialog {
   box-sizing: border-box;
   width: min(22rem, calc(100% - 1rem));
