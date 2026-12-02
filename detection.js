@@ -127,7 +127,7 @@ export function detectDart(before, after) {
     mask[i] = 1;
     changed++;
   }
-  if (changed > mask.length * 0.1) return { reason: "scene" };
+  if (changed > mask.length * 0.1) return { reason: "scene", changedFraction: changed / mask.length };
   const [main, other] = findComponents(mask, width, height);
   if (!main) return { reason: "none" };
   if (other && other.length >= main.length * 0.28) return { reason: "ambiguous" };

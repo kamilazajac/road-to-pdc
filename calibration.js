@@ -122,6 +122,7 @@ export function initCalibration(video, frame) {
   const detectionStatus = document.querySelector("#detectionStatus");
   const captureEmpty = document.querySelector("#captureEmptyBoard");
   const compareDart = document.querySelector("#detectNewDart");
+  const downloadDiagnostic = document.querySelector("#downloadDartDiagnostic");
   const pointDialog = document.querySelector("#calibrationPointDialog");
   const pointTitle = document.querySelector("#calibrationPointTitle");
   const loupe = document.querySelector("#calibrationLoupe");
@@ -137,6 +138,7 @@ export function initCalibration(video, frame) {
   let candidate = null;
   let hits = null;
   let baseline = null;
+  let failedComparison = null;
   let detectionNotice = "";
   let notice = "";
 
@@ -193,6 +195,7 @@ export function initCalibration(video, frame) {
 
   function clearDetection() {
     baseline = null;
+    failedComparison = null;
     detectionNotice = "";
   }
 
@@ -267,6 +270,7 @@ export function initCalibration(video, frame) {
     hitPanel.hidden = !hits;
     detectionPanel.hidden = !sampleContext || !hits || hits.length > 0;
     compareDart.disabled = !baseline;
+    downloadDiagnostic.hidden = !failedComparison;
     detectionStatus.textContent = detectionNotice || (baseline
       ? "Pusta tarcza zapamiętana. Po rzucie zaczekaj, aż lotka przestanie się ruszać i kadr będzie odsłonięty."
       : "Zapamiętaj obraz pustej tarczy przed rzutem. Telefon i oświetlenie powinny pozostać bez zmian.");
@@ -336,30 +340,54 @@ export function initCalibration(video, frame) {
   });
   captureEmpty.addEventListener("click", () => {
     if (!sampleContext || !hits || hits.length || !captureSnapshot()) return;
+    clearDetection();
     baseline = analyzeSnapshot();
-    detectionNotice = "";
     dismissPoint();
     render();
   });
   compareDart.addEventListener("click", () => {
     if (!baseline || !hits || hits.length || pointDialog.open || !captureSnapshot()) return;
-    const { point, reason } = detectDart(baseline, analyzeSnapshot());
+    const after = analyzeSnapshot();
+    const { point, reason, changedFraction } = detectDart(baseline, after);
     if (point && saved.fit.scorePoint(point).points > 0) {
+      failedComparison = null;
       detectionNotice = "";
       render();
       openPoint(point, "Proponowany grot · sprawdź położenie");
       return;
     }
     dismissPoint();
+    failedComparison = { before: baseline, after };
     if (reason === "frame" || reason === "scene") {
+      const percent = new Intl.NumberFormat("pl-PL", { style: "percent", maximumFractionDigits: 1 });
       detectionNotice = reason === "frame"
         ? "Zmienił się format obrazu z kamery. Sprawdź kalibrację i zapamiętaj nową pustą tarczę."
-        : "Za duża część kadru zmieniła się między klatkami. Sprawdź ustawienie telefonu i oświetlenie, a potem zapamiętaj pustą tarczę ponownie.";
+        : `Różnice obejmują ${percent.format(changedFraction)} kadru po wyrównaniu jasności. Pobierz obie klatki przed zapisaniem nowej pustej tarczy.`;
       baseline = null;
     } else {
       detectionNotice = "Nie udało się wskazać grota. Porównaj ponownie po odsłonięciu kadru albo wskaż go ręcznie.";
     }
     render();
+  });
+  downloadDiagnostic.addEventListener("click", () => {
+    if (!failedComparison) return;
+    const { before, after } = failedComparison;
+    const exportCanvas = document.createElement("canvas");
+    const gap = 4;
+    exportCanvas.width = before.width + gap + after.width;
+    exportCanvas.height = Math.max(before.height, after.height);
+    const exportContext = exportCanvas.getContext("2d");
+    if (!exportContext) return;
+    exportContext.fillStyle = "#18241d";
+    exportContext.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+    exportContext.putImageData(before, 0, 0);
+    exportContext.putImageData(after, before.width + gap, 0);
+    const link = document.createElement("a");
+    link.download = "road-to-pdc-przed-i-po.png";
+    link.href = exportCanvas.toDataURL("image/png");
+    document.body.append(link);
+    link.click();
+    link.remove();
   });
   canvas.addEventListener("click", event => {
     const selecting = hits ? hits.length < 3 : draft && !draft.bull;
