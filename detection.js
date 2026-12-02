@@ -1,3 +1,5 @@
+import { alignSmallShift } from "./alignment.js";
+
 const levelsPerBand = 32;
 const maxExposureShift = 42;
 const changeThreshold = 84;
@@ -73,7 +75,7 @@ function findComponents(mask, width, height) {
   return found.sort((a, b) => b.length - a.length);
 }
 
-function narrowEnd(region, width, height) {
+function tipGeometry(region, width, height) {
   const points = region.map(index => [index % width, Math.floor(index / width)]);
   const count = points.length;
   const cx = points.reduce((sum, [x]) => sum + x, 0) / count;
@@ -109,7 +111,64 @@ function narrowEnd(region, width, height) {
   const x = edge.reduce((sum, [value]) => sum + value, 0) / edge.length;
   const y = edge.reduce((sum, [, value]) => sum + value, 0) / edge.length;
   if (x < 2 || x > width - 3 || y < 2 || y > height - 3) return null;
-  return [(x + 0.5) / width, (y + 0.5) / height];
+  const direction = atStart ? -1 : 1;
+  return { x, y, ux: ux * direction, uy: uy * direction, length };
+}
+
+function narrowEnd(region, width, height) {
+  const tip = tipGeometry(region, width, height);
+  return tip && [(tip.x + 0.5) / width, (tip.y + 0.5) / height];
+}
+
+function detectAfterAlignment(before, after, maps) {
+  const aligned = alignSmallShift(before, after, maps);
+  if (!aligned) return null;
+  const { width, height } = before;
+  const mask = new Uint8Array(width * height);
+  let changed = 0;
+  for (let y = 8; y < height - 8; y++) {
+    for (let x = 8; x < width - 8; x++) {
+      const i = y * width + x;
+      const current = i * 4;
+      let minimum = Infinity;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const j = (i + dx + dy * width) * 4;
+          const difference = Math.abs(aligned[j] - after.data[current]) +
+            Math.abs(aligned[j + 1] - after.data[current + 1]) +
+            Math.abs(aligned[j + 2] - after.data[current + 2]);
+          minimum = Math.min(minimum, difference);
+        }
+      }
+      if (minimum < changeThreshold) continue;
+      mask[i] = 1;
+      changed++;
+    }
+  }
+  if (changed > mask.length * 0.04) return null;
+  const [main, other, ...fragments] = findComponents(mask, width, height);
+  if (!main || (other && other.length >= main.length * 0.28)) return null;
+  const tip = tipGeometry(main, width, height);
+  if (!tip) return null;
+
+  // Recover a disconnected tip only if a small fragment continues the same axis.
+  const continuations = [other, ...fragments].filter(Boolean).map(region => {
+    const alignedPoints = region.map(i => [i % width, Math.floor(i / width)]).filter(([x, y]) => {
+      const dx = x - tip.x;
+      const dy = y - tip.y;
+      const forward = dx * tip.ux + dy * tip.uy;
+      return forward > 2 && forward < tip.length * 0.28 && Math.abs(dx * tip.uy - dy * tip.ux) < 4;
+    });
+    return alignedPoints;
+  }).filter(points => points.length >= 5);
+  if (continuations.length > 1) return null;
+  if (continuations.length === 1) {
+    const forward = ([x, y]) => (x - tip.x) * tip.ux + (y - tip.y) * tip.uy;
+    const end = continuations[0].sort((a, b) => forward(b) - forward(a)).slice(0, 3);
+    tip.x = end.reduce((sum, [x]) => sum + x, 0) / end.length;
+    tip.y = end.reduce((sum, [, y]) => sum + y, 0) / end.length;
+  }
+  return [(tip.x + 0.5) / width, (tip.y + 0.5) / height];
 }
 
 function refineFragments(mask, before, after, [red, green, blue]) {
@@ -176,7 +235,10 @@ export function detectDart(before, after) {
     mask[i] = 1;
     changed++;
   }
-  if (changed > mask.length * 0.1) return { reason: "scene", changedFraction: changed / mask.length };
+  if (changed > mask.length * 0.1) {
+    const point = detectAfterAlignment(before, after, maps);
+    return point ? { point } : { reason: "scene", changedFraction: changed / mask.length };
+  }
   const [main, other] = findComponents(mask.slice(), width, height);
   if (!main) return { reason: "none" };
   const simple = !other || other.length < main.length * 0.28
