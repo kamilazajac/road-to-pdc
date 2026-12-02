@@ -154,7 +154,9 @@ function followThinTip(tip, before, after, [red, green, blue], fragmented = fals
     distanceFound = distance;
     endpoint = fragmented ? best : { x: axisX, y: axisY };
   }
-  return normalizedTip(supported >= 3 && supported >= distanceFound * 0.7 ? endpoint : tip, width, height);
+  return supported >= 3 && supported >= distanceFound * 0.7
+    ? normalizedTip(endpoint, width, height)
+    : null;
 }
 
 function detectAfterAlignment(before, after, maps) {
@@ -255,7 +257,8 @@ function refineFragments(mask, before, after, maps, quietFrame) {
   const [main, other] = candidates;
   if (!main || (other && other.area >= main.area * 0.28)) return null;
   // Use a wider corridor only if very little of the frame changed.
-  return quietFrame ? followThinTip(main.tip, before, after, maps, true) : normalizedTip(main.tip, width, height);
+  const extended = quietFrame ? followThinTip(main.tip, before, after, maps, true) : null;
+  return extended ?? normalizedTip(main.tip, width, height);
 }
 
 export function detectDart(before, after) {
@@ -284,8 +287,15 @@ export function detectDart(before, after) {
   const tip = !other || other.length < main.length * 0.28
     ? tipGeometry(main, width, height)
     : null;
-  const point = tip
-    ? followThinTip(tip, before, after, maps)
-    : refineFragments(mask, before, after, maps, changed / mask.length < 0.015);
+  const quietFrame = changed / mask.length < 0.015;
+  let point;
+  if (tip) {
+    point = followThinTip(tip, before, after, maps);
+    // The thin tip can sit just beside the axis estimated from the flight and barrel.
+    if (!point && quietFrame) point = followThinTip(tip, before, after, maps, true);
+    point ??= normalizedTip(tip, width, height);
+  } else {
+    point = refineFragments(mask, before, after, maps, quietFrame);
+  }
   return point ? { point } : { reason: "ambiguous" };
 }
