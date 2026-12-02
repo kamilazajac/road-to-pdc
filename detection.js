@@ -115,36 +115,46 @@ function tipGeometry(region, width, height) {
   return { x, y, ux: ux * direction, uy: uy * direction, length };
 }
 
-function narrowEnd(region, width, height) {
-  const tip = tipGeometry(region, width, height);
-  return tip && [(tip.x + 0.5) / width, (tip.y + 0.5) / height];
+function normalizedTip({ x, y }, width, height) {
+  return [(x + 0.5) / width, (y + 0.5) / height];
 }
 
-function followThinTip(tip, before, after, [red, green, blue]) {
+function followThinTip(tip, before, after, [red, green, blue], fragmented = false) {
   const { width, height } = before;
-  const reach = Math.min(12, Math.floor(tip.length * 0.12), Math.ceil(Math.max(width, height) * 0.016));
+  const reach = fragmented
+    ? Math.min(18, Math.floor(tip.length * 0.19), Math.ceil(Math.max(width, height) * 0.025))
+    : Math.min(12, Math.floor(tip.length * 0.12), Math.ceil(Math.max(width, height) * 0.016));
+  const band = fragmented ? 3 : 0;
+  let endpoint = tip;
   let distanceFound = 0;
   let supported = 0;
   let gaps = 0;
   for (let distance = 1; distance <= reach; distance++) {
-    const x = Math.round(tip.x + tip.ux * distance);
-    const y = Math.round(tip.y + tip.uy * distance);
-    if (x < 2 || x > width - 3 || y < 2 || y > height - 3) break;
-    const i = (y * width + x) * 4;
-    const difference = Math.abs(red[before.data[i]] - after.data[i]) +
-      Math.abs(green[before.data[i + 1]] - after.data[i + 1]) +
-      Math.abs(blue[before.data[i + 2]] - after.data[i + 2]);
+    const axisX = tip.x + tip.ux * distance;
+    const axisY = tip.y + tip.uy * distance;
+    let best = null;
+    for (let side = -band; side <= band; side++) {
+      const x = Math.round(axisX - tip.uy * side);
+      const y = Math.round(axisY + tip.ux * side);
+      if (x < 2 || x > width - 3 || y < 2 || y > height - 3) continue;
+      const i = (y * width + x) * 4;
+      const difference = Math.abs(red[before.data[i]] - after.data[i]) +
+        Math.abs(green[before.data[i + 1]] - after.data[i + 1]) +
+        Math.abs(blue[before.data[i + 2]] - after.data[i + 2]);
+      const score = Math.min(120, difference) - 5 * Math.abs(side);
+      if (difference >= 54 && (!best || score > best.score)) best = { x, y, score };
+    }
     // A metal tip can be much less distinct than the barrel or broken by a wire.
-    if (difference < 54) {
-      if (++gaps > 1) break;
+    if (!best) {
+      if (++gaps > (fragmented ? 2 : 1)) break;
       continue;
     }
     gaps = 0;
     supported++;
     distanceFound = distance;
+    endpoint = fragmented ? best : { x: axisX, y: axisY };
   }
-  const extension = supported >= 3 && supported >= distanceFound * 0.7 ? distanceFound : 0;
-  return [(tip.x + tip.ux * extension + 0.5) / width, (tip.y + tip.uy * extension + 0.5) / height];
+  return normalizedTip(supported >= 3 && supported >= distanceFound * 0.7 ? endpoint : tip, width, height);
 }
 
 function detectAfterAlignment(before, after, maps) {
@@ -198,7 +208,8 @@ function detectAfterAlignment(before, after, maps) {
   return [(tip.x + 0.5) / width, (tip.y + 0.5) / height];
 }
 
-function refineFragments(mask, before, after, [red, green, blue]) {
+function refineFragments(mask, before, after, maps, quietFrame) {
+  const [red, green, blue] = maps;
   const { width, height } = before;
   const core = new Uint8Array(mask.length);
   const linked = new Uint8Array(mask.length);
@@ -237,12 +248,14 @@ function refineFragments(mask, before, after, [red, green, blue]) {
   for (const linkedRegion of findComponents(linked, width, height)) {
     const region = linkedRegion.filter(index => core[index]);
     if (region.length < 24) continue;
-    const point = narrowEnd(region, width, height);
-    if (point) candidates.push({ point, area: region.length });
+    const tip = tipGeometry(region, width, height);
+    if (tip) candidates.push({ tip, area: region.length });
   }
   candidates.sort((a, b) => b.area - a.area);
   const [main, other] = candidates;
-  return main && (!other || other.area < main.area * 0.28) ? main.point : null;
+  if (!main || (other && other.area >= main.area * 0.28)) return null;
+  // Use a wider corridor only if very little of the frame changed.
+  return quietFrame ? followThinTip(main.tip, before, after, maps, true) : normalizedTip(main.tip, width, height);
 }
 
 export function detectDart(before, after) {
@@ -271,6 +284,8 @@ export function detectDart(before, after) {
   const tip = !other || other.length < main.length * 0.28
     ? tipGeometry(main, width, height)
     : null;
-  const point = tip ? followThinTip(tip, before, after, maps) : refineFragments(mask, before, after, maps);
+  const point = tip
+    ? followThinTip(tip, before, after, maps)
+    : refineFragments(mask, before, after, maps, changed / mask.length < 0.015);
   return point ? { point } : { reason: "ambiguous" };
 }
