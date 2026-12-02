@@ -139,6 +139,8 @@ export function initCalibration(video, frame) {
   let hits = null;
   let baseline = null;
   let failedComparison = null;
+  let captureTimer = null;
+  let captureMessage = "";
   let detectionNotice = "";
   let notice = "";
 
@@ -194,9 +196,28 @@ export function initCalibration(video, frame) {
   }
 
   function clearDetection() {
+    window.clearTimeout(captureTimer);
+    captureTimer = null;
+    captureMessage = "";
     baseline = null;
     failedComparison = null;
     detectionNotice = "";
+  }
+
+  function scheduleDetectionCapture(message, capture) {
+    if (captureTimer !== null) return;
+    captureMessage = message;
+    captureTimer = window.setTimeout(() => {
+      captureTimer = null;
+      captureMessage = "";
+      if (!camera || !hits || hits.length || !captureSnapshot()) {
+        detectionNotice = "Nie udało się pobrać klatki z kamery. Spróbuj ponownie.";
+        render();
+        return;
+      }
+      capture();
+    }, 1500);
+    render();
   }
 
   function draw() {
@@ -262,16 +283,18 @@ export function initCalibration(video, frame) {
 
   function render() {
     panel.hidden = !camera;
-    frame.classList.toggle("is-calibrating", Boolean(draft && !draft.bull) || (hits !== null && hits.length < 3));
+    const waitingForCamera = captureTimer !== null;
+    frame.classList.toggle("is-calibrating", Boolean(draft && !draft.bull) || (hits !== null && hits.length < 3 && !waitingForCamera));
     begin.hidden = Boolean(draft || hits);
     begin.textContent = saved ? "Kalibruj ponownie" : "Kalibruj tarczę";
     beginHits.hidden = !saved || Boolean(draft || hits);
     status.hidden = Boolean(hits);
     hitPanel.hidden = !hits;
     detectionPanel.hidden = !sampleContext || !hits || hits.length > 0;
-    compareDart.disabled = !baseline;
+    captureEmpty.disabled = waitingForCamera;
+    compareDart.disabled = waitingForCamera || !baseline;
     downloadDiagnostic.hidden = !failedComparison;
-    detectionStatus.textContent = detectionNotice || (baseline
+    detectionStatus.textContent = captureMessage || detectionNotice || (baseline
       ? "Pusta tarcza zapamiętana. Po rzucie zaczekaj, aż lotka przestanie się ruszać i kadr będzie odsłonięty."
       : "Zapamiętaj obraz pustej tarczy przed rzutem. Telefon i oświetlenie powinny pozostać bez zmian.");
     if (hits) {
@@ -339,14 +362,19 @@ export function initCalibration(video, frame) {
     render();
   });
   captureEmpty.addEventListener("click", () => {
-    if (!sampleContext || !hits || hits.length || !captureSnapshot()) return;
-    clearDetection();
-    baseline = analyzeSnapshot();
-    dismissPoint();
-    render();
+    if (!sampleContext || !hits || hits.length || pointDialog.open) return;
+    scheduleDetectionCapture("Za chwilę zapiszę pustą tarczę. Puść telefon i odsuń się od kadru.", () => {
+      clearDetection();
+      baseline = analyzeSnapshot();
+      dismissPoint();
+      render();
+    });
   });
   compareDart.addEventListener("click", () => {
-    if (!baseline || !hits || hits.length || pointDialog.open || !captureSnapshot()) return;
+    if (!baseline || !hits || hits.length || pointDialog.open) return;
+    scheduleDetectionCapture("Za chwilę pobiorę klatkę po rzucie. Puść telefon i odsłoń tarczę.", compareFrames);
+  });
+  function compareFrames() {
     const after = analyzeSnapshot();
     const { point, reason, changedFraction } = detectDart(baseline, after);
     if (point && saved.fit.scorePoint(point).points > 0) {
@@ -368,7 +396,7 @@ export function initCalibration(video, frame) {
       detectionNotice = "Nie udało się wskazać grota. Porównaj ponownie po odsłonięciu kadru albo wskaż go ręcznie.";
     }
     render();
-  });
+  }
   downloadDiagnostic.addEventListener("click", () => {
     if (!failedComparison) return;
     const { before, after } = failedComparison;
@@ -391,7 +419,7 @@ export function initCalibration(video, frame) {
   });
   canvas.addEventListener("click", event => {
     const selecting = hits ? hits.length < 3 : draft && !draft.bull;
-    if (!selecting || !video.videoWidth || pointDialog.open ||
+    if (!selecting || captureTimer !== null || !video.videoWidth || pointDialog.open ||
         !snapshotContext || !loupeContext || video.readyState < 2) return;
     const rect = canvas.getBoundingClientRect();
     const mapping = coverBounds(rect.width, rect.height, video.videoWidth, video.videoHeight);
